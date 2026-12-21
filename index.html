@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
-<title>Школа №64 — мой помощник</title>
+<title>Школьный компас — школа №64</title>
 <style>
 :root{
   --bg:#121212;--panel:#1e1e1e;--panel2:#262626;--line:#383838;
@@ -108,9 +108,6 @@ p{margin:0 0 10px;color:#dedede}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
 .close-btn{border:0;background:#363636;color:white;border-radius:10px;width:38px;height:38px;font-size:20px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#qrcode{display:grid;place-items:center;background:white;border-radius:12px;padding:12px;min-height:220px;margin:15px auto;width:max-content;max-width:100%}
-#qrcode img,#qrcode canvas{max-width:100%;height:auto!important}
-.qr-fallback{color:#222;text-align:center;font-size:13px;max-width:210px;overflow-wrap:anywhere}
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%) translateY(10px);opacity:0;pointer-events:none;background:#f4f4f4;color:#151515;padding:11px 16px;border-radius:12px;font-weight:800;font-size:13px;z-index:80;transition:.2s;max-width:90%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .footer-note{text-align:center;color:#777;font-size:11px;margin:20px 0 0}
@@ -170,6 +167,35 @@ p{margin:0 0 10px;color:#dedede}
 .faq-a ol{padding-left:22px;margin:0}.faq-a li{margin:5px 0}
 .class-input-row{display:grid;grid-template-columns:70px 1fr;gap:8px}.class-input-row #changeClassInput{text-transform:uppercase;text-align:center}
 
+
+/* Доработки карты, обмена расписанием и связи */
+.map-wrap.plan-mode{width:100%;height:auto!important;max-height:none!important;min-height:0!important;overflow:hidden;background:#f4f4f4;touch-action:none;}
+.map-inner.plan-mode{width:100%;height:auto!important;min-height:0!important;}
+.floor-plan-image{object-fit:contain;object-position:center center;}
+.route-line{stroke:#e53935;stroke-width:1.05;stroke-dasharray:2.2 1.4;}
+.route-line-alt{stroke:#008f7d;stroke-dasharray:1.6 1.6;}
+.plan-route-marker{filter:drop-shadow(0 0 1px #fff);}
+#homeScheduleHint{padding:12px 15px;border-color:#536b66;background:#172b28;}
+#homeScheduleHintText{color:#cafff5;}
+#shareUrl{font-size:12px;overflow-wrap:anywhere;}
+
+
+/* Корректное соотношение сторон: SVG, зоны кабинетов и маршруты имеют одну систему координат. */
+#mapWrap.plan-mode { height:auto !important; max-height:none !important; min-height:0 !important; }
+#mapInner.plan-mode { height:auto !important; min-height:0 !important; width:100%; }
+#mapInner.plan-mode .floor-plan-image { inset:0; width:100%; height:100%; object-fit:fill; }
+#mapInner.plan-mode #roomZones,
+#mapInner.plan-mode .route-svg { position:absolute; inset:0; width:100%; height:100%; }
+#mapInner.plan-mode .room.plan-hotspot { box-sizing:border-box; }
+
+
+/* SVG maps: the image and hotspots share the exact same canvas; the plan's internal
+   whitespace is accounted for in normalizePlanHotspot() for Building 1. */
+#mapInner.plan-mode { position:relative; overflow:hidden; }
+#mapInner.plan-mode > .floor-plan-image { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
+#mapInner.plan-mode #roomZones { position:absolute; inset:0; width:100%; height:100%; }
+#mapInner.plan-mode .route-svg { position:absolute; inset:0; width:100%; height:100%; }
+
 </style>
 </head>
 <body>
@@ -197,7 +223,7 @@ p{margin:0 0 10px;color:#dedede}
           <span class="choice-icon">✏️</span><span class="choice-copy"><strong>Составить расписание самому</strong><small>Добавишь уроки вручную в удобное время.</small></span><span class="choice-arrow">›</span>
         </button>
         <button class="choice-card qr" id="startQr" type="button">
-          <span class="choice-icon">📷</span><span class="choice-copy"><strong>У меня есть QR-код от учителя</strong><small>Вставь ссылку, которую прислал учитель или староста.</small></span><span class="choice-arrow">›</span>
+          <span class="choice-icon">🔗</span><span class="choice-copy"><strong>Открыть расписание по ссылке</strong><small>Вставь ссылку от учителя или старосты.</small></span><span class="choice-arrow">›</span>
         </button>
         <p class="muted" style="font-size:12px;text-align:center;margin-top:14px">Ты сможешь изменить класс и расписание позже.</p>
       </div>
@@ -217,9 +243,11 @@ p{margin:0 0 10px;color:#dedede}
         <button class="btn btn-primary" data-go="schedule"><span class="symbol">📅</span>Расписание на сегодня</button>
         <button class="btn btn-orange" data-go="map"><span class="symbol">🧭</span>Найти кабинет</button>
       </div>
+      <div class="card" id="homeScheduleHint"><p id="homeScheduleHintText" style="font-size:13px;margin:0">Чтобы не запутаться в уроках и кабинетах, составь расписание заранее вместе с родителями! Загляните в электронный дневник и перенесите предметы и кабинеты сюда.</p></div>
       <div class="card">
         <div class="tip"><div class="tip-icon">💡</div><div><div class="label">Совет дня</div><h3 style="margin-top:4px">Не бойся спрашивать дорогу!</h3><p class="muted" style="font-size:14px;margin:0">Учителя и старшеклассники могут подсказать, где нужный кабинет. Просить о помощи — нормально.</p></div></div>
       </div>
+      <button class="choice-card manual" id="developerContactBtn" type="button" style="margin:0 0 14px"><span class="choice-icon">✉️</span><span class="choice-copy"><strong>Задать вопрос разработчику</strong><small>Есть идея или заметил ошибку? Напиши мне.</small></span><span class="choice-arrow">›</span></button>
       <div class="card">
         <div class="progress-head"><h3 style="margin:0">⭐ Моя адаптация</h3><strong id="homeProgressText">0%</strong></div>
         <div class="progress-track"><div class="progress-fill" id="homeProgress"></div></div>
@@ -239,11 +267,10 @@ p{margin:0 0 10px;color:#dedede}
              Для реальной схемы скорректируй координаты .room (top/left/width/height) ниже в CSS. -->
         <div class="map-inner" id="mapInner">
           <div class="map-hall">КОРИДОР</div>
-          <svg class="route-svg" id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline id="routeLine" class="route-line" points=""></polyline></svg>
+          <svg class="route-svg" id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline id="routeLine" class="route-line" points=""></polyline><polyline id="routeLineAlternate" class="route-line route-line-alt" points=""></polyline></svg>
           <button class="room entry" style="left:43%;top:77%;width:16%;height:13%" disabled>ВХОД<small>Вы здесь</small></button>
           <div id="roomZones"></div>
         </div>
-        <div class="map-zoom-controls" aria-label="Управление масштабом карты"><button type="button" id="mapZoomIn" aria-label="Приблизить">＋</button><button type="button" id="mapZoomOut" aria-label="Отдалить">−</button><button type="button" id="mapZoomReset" aria-label="Сбросить масштаб">↺</button></div>
       </div>
       <div class="map-caption" id="mapCaption">Нажми на кабинет, чтобы увидеть маршрут.</div>
       <div class="room-info" id="roomInfo" aria-live="polite"></div>
@@ -252,7 +279,7 @@ p{margin:0 0 10px;color:#dedede}
     <section class="screen" id="scheduleScreen" aria-label="Расписание">
       <div class="section-head"><div><div class="label">План на неделю</div><h1>Расписание</h1></div><div style="font-size:32px">📚</div></div>
       <div class="schedule-actions" id="scheduleTopActions" style="display:none">
-        <button class="btn btn-dark" id="changeScheduleQr" type="button">📷 Загрузить другое по QR</button>
+        <button class="btn btn-dark" id="changeScheduleQr" type="button">🔗 Открыть расписание по ссылке</button>
         <button class="btn btn-primary" id="editSchedule" type="button">✏️ Редактировать</button>
       </div>
       <div id="scheduleSetup">
@@ -260,7 +287,7 @@ p{margin:0 0 10px;color:#dedede}
           <span class="choice-icon">✏️</span><span class="choice-copy"><strong>Настроить вручную</strong><small>Добавь предметы, кабинеты и дни недели.</small></span><span class="choice-arrow">›</span>
         </button>
         <button class="choice-card qr" id="scheduleQr" type="button">
-          <span class="choice-icon">📷</span><span class="choice-copy"><strong>Загрузить по QR-коду</strong><small>Вставь ссылку от учителя или старосты.</small></span><span class="choice-arrow">›</span>
+          <span class="choice-icon">🔗</span><span class="choice-copy"><strong>Открыть расписание по ссылке</strong><small>Вставь ссылку от учителя или старосты, чтобы получить готовое расписание.</small></span><span class="choice-arrow">›</span>
         </button>
         <p class="muted" style="font-size:12px;text-align:center">Пока расписание не заполнено, здесь будут эти два варианта.</p>
       </div>
@@ -270,8 +297,10 @@ p{margin:0 0 10px;color:#dedede}
         </div>
         <div class="card">
           <div class="section-head"><h2 id="scheduleDayTitle" style="margin:0">Понедельник</h2><span class="small-pill" id="scheduleClassPill">5А</span></div>
+          <div id="sharedScheduleNotice" class="muted" style="display:none;font-size:12px;margin:0 0 10px">Расписание получено по ссылке. Чтобы редактировать его, сначала сохрани как основное.</div>
           <div id="lessonsList"></div>
           <button class="btn btn-dark btn-wide" id="addLessonFromDay" type="button">＋ Добавить урок в этот день</button>
+          <button class="btn btn-primary btn-wide" id="shareSchedule" type="button">↗ Поделиться расписанием</button>
         </div>
         <p class="muted" style="font-size:12px;text-align:center;margin-top:12px">Изменения сохраняются на этом устройстве.</p>
       </div>
@@ -324,25 +353,41 @@ p{margin:0 0 10px;color:#dedede}
   </div>
 </div>
 
-<div class="modal-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
-  <div class="modal" style="text-align:center">
-    <div class="modal-head"><h2 id="qrTitle" style="margin:0">Расписание по QR-коду</h2><button class="close-btn" data-close="qrModal" aria-label="Закрыть">×</button></div>
-    <p class="muted" style="font-size:14px">Отсканируй код, чтобы открыть помощник с расписанием 5 «А».</p>
-    <div id="qrcode"><div class="qr-fallback">QR-код появится здесь.<br>Если библиотека недоступна, используй ссылку ниже.</div></div>
-    <div class="label">Ссылка на расписание</div>
-    <p id="qrUrl" style="font-size:12px;overflow-wrap:anywhere;color:#ddd"></p>
-    <button class="btn btn-primary btn-wide" id="copyUrl">⧉ Скопировать ссылку</button>
+<div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="shareTitle" style="margin:0">Поделиться расписанием</h2><button class="close-btn" data-close="shareModal" aria-label="Закрыть">×</button></div>
+    <p class="muted" style="font-size:14px">Ссылка содержит заполненное расписание. Отправь её одноклассникам или ученикам.</p>
+    <textarea class="field" id="shareUrl" rows="4" readonly style="resize:vertical"></textarea>
+    <button class="btn btn-primary btn-wide" id="copyScheduleLink" type="button">⧉ Скопировать ссылку</button>
   </div>
 </div>
-
 <div class="modal-backdrop" id="linkModal" role="dialog" aria-modal="true" aria-labelledby="linkTitle">
   <div class="modal">
-    <div class="modal-head"><h2 id="linkTitle" style="margin:0">Загрузка расписания</h2><button class="close-btn" data-close="linkModal" aria-label="Закрыть">×</button></div>
-    <div class="tip" style="margin-bottom:15px"><div class="tip-icon">📷</div><div><h3 style="margin:0 0 4px">Есть QR-код от учителя?</h3><p class="muted" style="font-size:13px;margin:0">Вставь ссылку, которую прислал учитель или староста.</p></div></div>
+    <div class="modal-head"><h2 id="linkTitle" style="margin:0">Открыть расписание по ссылке</h2><button class="close-btn" data-close="linkModal" aria-label="Закрыть">×</button></div>
+    <p class="muted" style="font-size:14px">Вставь ссылку от учителя или старосты, чтобы получить готовое расписание.</p>
     <label class="field-label" for="teacherLink">Ссылка на расписание</label>
     <input class="field" id="teacherLink" type="url" placeholder="https://..." autocomplete="url">
-    <button class="btn btn-primary btn-wide" id="applyTeacherLink" type="button">Применить</button>
-    <p class="muted" style="font-size:11px;margin:12px 0 0">Сканирование камерой пока не подключено — можно вставить ссылку вручную.</p>
+    <button class="btn btn-primary btn-wide" id="applyTeacherLink" type="button">Открыть расписание</button>
+    <button class="btn btn-dark btn-wide" data-close="linkModal" type="button">Отмена</button>
+  </div>
+</div>
+<div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="importTitle" style="margin:0">Расписание получено!</h2><button class="close-btn" data-close="importModal" aria-label="Закрыть">×</button></div>
+    <p class="muted" style="font-size:14px">Это расписание получено по ссылке. Твоё личное расписание пока не изменено.</p>
+    <div class="card" style="margin:12px 0"><strong id="importClassLabel">Класс</strong><p id="importSummary" class="muted" style="font-size:13px;margin:6px 0 0"></p></div>
+    <button class="btn btn-primary btn-wide" id="saveImportedSchedule" type="button">Сохранить и использовать как основное</button>
+    <button class="btn btn-dark btn-wide" id="viewImportedSchedule" type="button">Посмотреть без сохранения</button>
+    <button class="btn btn-dark btn-wide" data-close="importModal" type="button">Не сейчас</button>
+  </div>
+</div>
+<div class="modal-backdrop" id="developerModal" role="dialog" aria-modal="true" aria-labelledby="developerTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="developerTitle" style="margin:0">Вопрос разработчику</h2><button class="close-btn" data-close="developerModal" aria-label="Закрыть">×</button></div>
+    <label class="field-label" for="developerName">Имя (необязательно)</label><input class="field" id="developerName" maxlength="80" placeholder="Как к тебе обращаться?">
+    <label class="field-label" for="developerMessage" style="margin-top:12px">Сообщение</label><textarea class="field" id="developerMessage" rows="5" maxlength="3000" placeholder="Напиши свой вопрос или идею..."></textarea>
+    <button class="btn btn-primary btn-wide" id="sendDeveloperMessage" type="button">Отправить</button>
+    <p class="muted" style="font-size:11px;margin:10px 0 0">Для отправки потребуется почтовое приложение или настроенная почта на устройстве.</p>
   </div>
 </div>
 <div class="modal-backdrop" id="classModal" role="dialog" aria-modal="true" aria-labelledby="classTitle">
@@ -357,7 +402,6 @@ p{margin:0 0 10px;color:#dedede}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- QR-код генерируется библиотекой через CDN; остальные функции приложения работают офлайн. -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/@panzoom/panzoom@4.6.2/dist/panzoom.min.js"></script>
 <script>
 (() => {
@@ -369,10 +413,13 @@ p{margin:0 0 10px;color:#dedede}
   const emptySchedule = () => [[],[],[],[],[]];
   let userClass = localStorage.getItem('userClass') || '';
   let schedule = loadSchedule();
-  let progress = Math.min(100, Math.max(0, Number(load('school64_progress', 0)) || 0));
+  let progressFlags = load('school64_progress_flags', {});
+  if(!progressFlags || typeof progressFlags!=='object' || Array.isArray(progressFlags)) progressFlags={};
+  let progress = 0;
+  let importedSchedule = null, isViewingShared = false, sharedScheduleClass = '';
+  let mapPanzoom = null, mapWheelParent = null, mapWheelHandler = null, activePlanKey = '';
   let selectedDay = new Date().getDay() >= 1 && new Date().getDay() <= 5 ? new Date().getDay()-1 : 0;
   let building = 1, floor = 2, selectedRoom = null;
-  let mapPanzoom = null;
   const mapZoomTarget = () => $('#mapInner');
   const roomData = {
     /* Корпус 1: кабинеты с присланных SVG-планов. */
@@ -421,7 +468,7 @@ p{margin:0 0 10px;color:#dedede}
     '2':{building:2,floor:2,hotspot:{left:3.3,top:5.5,width:13.4,height:49}},
     '3':{building:2,floor:2,hotspot:{left:17.1,top:5.5,width:15.5,height:38}},
     '4':{building:2,floor:2,hotspot:{left:33.6,top:5.5,width:16.9,height:38}},
-    '5':{building:2,floor:2,hotspot:{left:51.5,top:5.5,width:17.5,height:38}},
+    '5':{building:2,floor:2,hotspot:{left:51.5,top:5.5,width:17.5,height:31}},
     'Медкабинет':{building:2,floor:2,subject:'Медицинский кабинет',hotspot:{left:69.5,top:5.5,width:14,height:38}},
     '6':{building:2,floor:2,hotspot:{left:84.5,top:5.5,width:14.5,height:49}},
     '7':{building:2,floor:2,hotspot:{left:84.5,top:55,width:14.5,height:41}},
@@ -471,7 +518,7 @@ p{margin:0 0 10px;color:#dedede}
     }catch(e){return emptySchedule()}
   }
   function hasLessons(){return Array.isArray(schedule)&&schedule.some(day=>Array.isArray(day)&&day.length>0)}
-  function saveSchedule(){try{localStorage.setItem('userSchedule',JSON.stringify(schedule))}catch(e){showToast('Не удалось сохранить расписание')}}
+  function saveSchedule(){try{localStorage.setItem('userSchedule',JSON.stringify(schedule));if(hasLessons())markProgress('schedule_filled',30)}catch(e){showToast('Не удалось сохранить расписание')}}
   function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){showToast('Не удалось сохранить данные на устройстве')}}
   function showToast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.remove('show'),2800)}
   function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -481,13 +528,20 @@ p{margin:0 0 10px;color:#dedede}
     $('#scheduleClassPill').textContent=displayClass();
     const pill=$('.topbar .small-pill');if(pill)pill.textContent=displayClass()+' · МОСКВА';
   }
+  const progressSteps = {schedule_filled:30,first_map:10,first_room_search:10,help_opened:10,building_switch:10,floor_switch:10,editor_opened:10,day_explored:10};
   function renderProgress(){
+    progress=Object.entries(progressSteps).reduce((sum,[key,value])=>sum+(progressFlags[key]?value:0),0);
     const stars=Math.round(progress/20), starsText='★ '.repeat(stars)+'☆ '.repeat(5-stars);
-    ['homeProgress'].forEach(id=>{const el=$('#'+id);if(el)el.style.width=progress+'%'});
-    ['homeProgressText'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=progress+'%'});
-    ['homeStars'].forEach(id=>{const el=$('#'+id);if(el)el.textContent=starsText+(progress===0?'Начни знакомство со школой':'Ты молодец! Продолжай исследовать')});
+    $('#homeProgress').style.width=progress+'%';$('#homeProgressText').textContent=progress+'%';
+    const message=progress===100?'Ты отлично освоился в приложении!':progress>=70?'Совсем немного — ты почти всё изучил!':progress>=40?'Здорово получается! Продолжай знакомиться.':progress>0?'Каждый шаг помогает освоиться. Так держать!':'Начни знакомство со школьным компасом';
+    $('#homeStars').textContent=starsText+message;
   }
-  function setProgress(amount){const before=progress;progress=Math.min(100,progress+amount);save('school64_progress',progress);renderProgress();if(progress>before)showToast('⭐ Отлично! Ты сделал ещё один шаг!')}
+  function markProgress(key){
+    if(!progressSteps[key]||progressFlags[key])return;
+    progressFlags[key]=true;save('school64_progress_flags',progressFlags);renderProgress();
+    if(progress===100)showToast('⭐ Ты освоился в приложении! Отличная работа!');
+    else showToast('⭐ Отлично! Ещё один шаг к знакомству с приложением.');
+  }
   function showScreen(id){
     $$('.screen').forEach(s=>s.classList.remove('active'));
     $('#'+id).classList.add('active');
@@ -499,8 +553,9 @@ p{margin:0 0 10px;color:#dedede}
   function navigate(tab){
     showScreen(tab+'Screen');
     $$('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
-    if(tab==='schedule'){renderSchedule();setProgress(10)}
-    if(tab==='map')renderMap();
+    if(tab==='schedule')renderSchedule();
+    if(tab==='map'){markProgress('first_map');renderMap()}
+    if(tab==='help')markProgress('help_opened');
   }
   function startProfile(){
     const value=$('#onboardingClass').value.trim();
@@ -517,17 +572,33 @@ p{margin:0 0 10px;color:#dedede}
     e.target.value=grade+letter;
   });
   $('#startManual').addEventListener('click',()=>{if(startProfile())showToast('Профиль готов! Расписание можно заполнить позже.')});
-  $('#startQr').addEventListener('click',()=>{const value=$('#onboardingClass').value.trim();if(!value){showToast('Сначала напиши свой класс');$('#onboardingClass').focus();return}userClass=value;localStorage.setItem('userClass',userClass);if(localStorage.getItem('userSchedule')===null){schedule=emptySchedule();saveSchedule()}updateClassUI();openLinkModal()});
   $$('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
   $$('.nav-btn').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.tab)));
 
+  function normalizePlanHotspot(h){
+    if(building!==1)return h;
+    const bounds={
+      2:{left:1.8,top:9.7,right:98.3,bottom:95.77},
+      3:{left:1.4,top:12.62,right:98.8,bottom:95.87},
+      4:{left:1.2,top:14.11,right:98.8,bottom:95.79},
+      5:{left:2.7,top:6.28,right:95.8,bottom:96.17}
+    }[floor];
+    if(!bounds)return h;
+    const w=bounds.right-bounds.left,ht=bounds.bottom-bounds.top;
+    return {
+      left:bounds.left+h.left*w/100,
+      top:bounds.top+h.top*ht/100,
+      width:h.width*w/100,
+      height:h.height*ht/100
+    };
+  }
   function renderMap(){
     const availableFloors = [2,3,4,5];
     if(!availableFloors.includes(floor))floor=2;
     $$('#buildingTabs button').forEach(b=>b.classList.toggle('selected',Number(b.dataset.building)===building));
     const floorTabs=$('#floorTabs');
     floorTabs.innerHTML=availableFloors.map(f=>`<button data-floor="${f}" class="${f===floor?'selected':''}" data-floor="${f}">${f} этаж</button>`).join('');
-    $$('#floorTabs button').forEach(b=>b.addEventListener('click',()=>{floor=Number(b.dataset.floor);selectedRoom=null;renderMap()}));
+    $$('#floorTabs button').forEach(b=>b.addEventListener('click',()=>{floor=Number(b.dataset.floor);selectedRoom=null;markProgress('floor_switch');renderMap()}));
     const mapWrap=$('#mapWrap'), mapInner=$('#mapInner'), zones=$('#roomZones'), routeSvg=$('#routeSvg'), routeLine=$('#routeLine');
     mapWrap.classList.add('plan-mode');mapInner.classList.add('plan-mode');
     const plan=floorPlans[`${building}-${floor}`];
@@ -536,17 +607,18 @@ p{margin:0 0 10px;color:#dedede}
       mapWrap.style.aspectRatio=`${plan.width}/${plan.height}`;mapInner.style.aspectRatio=`${plan.width}/${plan.height}`;mapInner.style.height='auto';mapInner.style.width='100%';
       let img=oldImg;if(!img){img=document.createElement('img');img.className='floor-plan-image';mapInner.insertBefore(img,mapInner.firstChild)}
       img.src=plan.src;img.alt=`План корпуса ${building}, ${floor} этаж`;
-      $('#mapCaption').textContent=selectedRoom?'Выбранное помещение подсвечено на плане. Масштаб можно менять кнопками или жестом.':'Увеличивай карту двумя пальцами или кнопками. Перетаскивай, чтобы осмотреть этаж.';
+      $('#mapCaption').textContent=selectedRoom?'Выбранное помещение подсвечено. Красный и зелёный маршруты начинаются у разных лестниц.':'Перетаскивай карту пальцем или мышью. На телефоне можно приблизить двумя пальцами.';
     }else{
       if(oldImg)oldImg.remove();mapWrap.style.aspectRatio='16/9';mapInner.style.aspectRatio='16/9';mapInner.style.height='auto';
       $('#mapCaption').textContent=`План ${floor}-го этажа корпуса ${building} пока не загружен.`;
     }
-    routeLine.setAttribute('points','');routeSvg.querySelectorAll('.plan-route-marker').forEach(n=>n.remove());
+    routeLine.setAttribute('points','');$('#routeLineAlternate').setAttribute('points','');routeSvg.querySelectorAll('.plan-route-marker').forEach(n=>n.remove());
     zones.innerHTML='';
     Object.entries(roomData).forEach(([name,d])=>{
       if(d.building!==building||d.floor!==floor)return;
       const hotspots=d.hotspots||(d.hotspot?[d.hotspot]:[]);
-      hotspots.forEach(h=>{
+      hotspots.forEach(rawHotspot=>{
+        const h=normalizePlanHotspot(rawHotspot);
         const el=document.createElement('button');
         el.type='button';el.className='room plan-hotspot'+(selectedRoom===name?' selected':'');
         el.style.left=h.left+'%';el.style.top=h.top+'%';el.style.width=h.width+'%';el.style.height=h.height+'%';
@@ -557,71 +629,92 @@ p{margin:0 0 10px;color:#dedede}
     const info=$('#roomInfo');
     if(selectedRoom&&roomData[selectedRoom]&&roomData[selectedRoom].building===building&&roomData[selectedRoom].floor===floor){
       const d=roomData[selectedRoom], roomLabel=d.label||selectedRoom, subject=d.subject||'На плане не указано', teacher=d.teacher||'Не указан';
-      info.classList.add('show');const caution=(d.subject==='Актовый зал'||roomLabel==='Актовый зал')?'<div class="route-warning">Вход в актовый зал может быть ограничен. Проверь, с какой стороны открыты двери</div>':'';info.innerHTML=`<div class="info-title">${d.subject==='Актовый зал'||d.subject==='Медицинский кабинет'?escapeHtml(roomLabel):'Кабинет '+escapeHtml(roomLabel)}</div><div class="info-grid"><div><span>Этаж и корпус</span>${d.floor} этаж, корпус ${d.building}</div><div><span>Назначение</span>${escapeHtml(subject)}</div><div><span>Учитель</span>${escapeHtml(teacher)}</div><div><span>Маршрут</span>Карта этажа доступна для осмотра и масштабирования.</div></div>${caution}`;if(d.hotspot)drawPlanRoute(d,selectedRoom);else drawRoute(d);
-    }else{info.classList.remove('show');if(selectedRoom===null)info.innerHTML='';routeLine.setAttribute('points','')}
-    initMapPanzoom();
+      info.classList.add('show');const caution=(d.subject==='Актовый зал'||roomLabel==='Актовый зал')?'<div class="route-warning">Вход в актовый зал может быть ограничен. Проверь, с какой стороны открыты двери</div>':'';info.innerHTML=`<div class="info-title">${d.subject==='Актовый зал'||d.subject==='Медицинский кабинет'?escapeHtml(roomLabel):'Кабинет '+escapeHtml(roomLabel)}</div><div class="info-grid"><div><span>Этаж и корпус</span>${d.floor} этаж, корпус ${d.building}</div><div><span>Назначение</span>${escapeHtml(subject)}</div><div><span>Учитель</span>${escapeHtml(teacher)}</div><div><span>Маршрут</span>Показаны два пути: от левой и правой лестницы.</div></div>${caution}`;if(d.hotspot)drawPlanRoute(d,selectedRoom);else drawRoute(d);
+    }else{info.classList.remove('show');if(selectedRoom===null)info.innerHTML='';routeLine.setAttribute('points','');$('#routeLineAlternate').setAttribute('points','')}
+    initMapPanzoom(`${building}-${floor}`);
   }
-  function initMapPanzoom(){
+  function initMapPanzoom(planKey){
     const el=mapZoomTarget();if(!el)return;
-    if(mapPanzoom){try{mapPanzoom.destroy()}catch(e){}mapPanzoom=null;el.style.transform='';}
-    if(window.Panzoom){mapPanzoom=Panzoom(el,{maxScale:2,minScale:1,contain:'inside',canvas:true,cursor:'grab'});
-      const parent=el.parentElement;parent.addEventListener('wheel',mapPanzoom.zoomWithWheel,{passive:false});
-      $('#mapZoomIn').onclick=()=>mapPanzoom.zoomIn();$('#mapZoomOut').onclick=()=>mapPanzoom.zoomOut();$('#mapZoomReset').onclick=()=>mapPanzoom.reset();
-    }else{$('#mapCaption').textContent+=' Если зум не работает, проверь подключение к интернету для загрузки библиотеки.'}
+    if(mapPanzoom && activePlanKey===planKey)return;
+    if(mapPanzoom){try{mapPanzoom.destroy()}catch(e){}mapPanzoom=null}
+    if(mapWheelParent&&mapWheelHandler)mapWheelParent.removeEventListener('wheel',mapWheelHandler);
+    activePlanKey=planKey;el.style.transform='';
+    if(window.Panzoom){
+      mapPanzoom=Panzoom(el,{maxScale:3,minScale:1,contain:'inside',canvas:true,cursor:'grab',startScale:1});
+      mapWheelParent=el.parentElement;mapWheelHandler=mapPanzoom.zoomWithWheel;
+      mapWheelParent.addEventListener('wheel',mapWheelHandler,{passive:false});
+    }
   }
-  function drawRoute(d){
-    if(building!==1){$('#routeLine').setAttribute('points','');return}
-    const targetX=d.x+7.5,targetY=d.y+7.5;
-    $('#routeLine').setAttribute('points',`50,83 50,53 ${targetX},53 ${targetX},${targetY}`);
-  }
-
-  function astarCorridor(start, goal){
-    // A* по свободной полосе коридора. Кабинеты остаются вне графа;
-    // подход к двери добавляется отдельным последним сегментом.
-    const step=2, minX=8, maxX=92, minY=46, maxY=54;
-    const key=p=>`${p.x},${p.y}`, heuristic=p=>Math.abs(goal.x-p.x)+Math.abs(goal.y-p.y);
-    const open=[{p:start,g:0,f:heuristic(start),prev:null}], costs=new Map([[key(start),0]]), closed=new Set();
-    while(open.length){open.sort((a,b)=>a.f-b.f);const cur=open.shift(),k=key(cur.p);if(closed.has(k))continue;
-      if(k===key(goal)){const path=[];let n=cur;while(n){path.unshift(n.p);n=n.prev}return path}closed.add(k);
-      for(const [dx,dy] of [[step,0],[-step,0],[0,step],[0,-step]]){const p={x:cur.p.x+dx,y:cur.p.y+dy};if(p.x<minX||p.x>maxX||p.y<minY||p.y>maxY)continue;const pk=key(p),g=cur.g+1;if(g>=(costs.get(pk)??Infinity))continue;costs.set(pk,g);open.push({p,g,f:g+heuristic(p),prev:cur})}
-    }return [start,goal];
+  function drawRoute(d){drawPlanRoute(d,selectedRoom)}
+  function routePoints(start,door,corridorY){
+    const y=corridorY;
+    const points=[start, {x:start.x,y}, {x:door.x,y}, door];
+    return points.map(p=>`${p.x},${p.y}`).join(' ');
   }
   function drawPlanRoute(d,name){
-    const svg=$('#routeSvg'),line=$('#routeLine');
-    if(!svg||!line||!d.hotspot){line?.setAttribute('points','');return}
-    const h=d.hotspot, center=h.left+h.width/2;
-    // Общая точка старта — лестница слева, отмеченная на плане.
-    const stair={x:20,y:50}, corridorY=50;
-    const door={x:Math.round(center),y:Math.round(h.top<50?h.top+h.height:h.top)};
-    const path=astarCorridor(stair,{x:door.x,y:corridorY});
-    const points=[`${stair.x},${stair.y}`,...path.slice(1).map(p=>`${p.x},${p.y}`),`${door.x},${door.y}`].join(' ');
-    line.setAttribute('points',points);
-    svg.querySelector('#routeLineAlternate')?.remove();
+    const svg=$('#routeSvg'),line=$('#routeLine'),alt=$('#routeLineAlternate');
+    if(!svg||!line||!d.hotspot){line?.setAttribute('points','');alt?.setAttribute('points','');return}
+    const h=normalizePlanHotspot(d.hotspot), corridorY=(building===2&&floor===5)?51:50;
+    const center=h.left+h.width/2;
+    let doorY=h.top<50?h.top+h.height:h.top;
+    doorY=Math.max(42,Math.min(58,doorY));
+    let leftDoor={x:Math.max(7,Math.min(93,Math.round(center))),y:Math.round(doorY)};
+    let rightDoor={...leftDoor};
+    // В актовом зале на пятом этаже второго корпуса предусмотрены входы с двух сторон.
+    if((d.subject==='Актовый зал'||d.label==='Актовый зал'||name==='Актовый зал')&&building===2&&floor===5){
+      leftDoor={x:35,y:51};rightDoor={x:65,y:51};
+    }
+    const starts = {
+      '1-2':{left:{x:20,y:76},right:{x:80,y:76}},'1-3':{left:{x:20,y:76},right:{x:80,y:76}},
+      '1-4':{left:{x:20,y:76},right:{x:80,y:76}},'1-5':{left:{x:20,y:76},right:{x:80,y:76}},
+      '2-2':{left:{x:22,y:76},right:{x:78,y:76}},'2-3':{left:{x:22,y:76},right:{x:78,y:76}},
+      '2-4':{left:{x:22,y:76},right:{x:78,y:76}},'2-5':{left:{x:22,y:82},right:{x:78,y:82}}
+    }[`${building}-${floor}`]||{left:{x:20,y:51},right:{x:80,y:51}};
+    let leftPoints=routePoints(starts.left,leftDoor,corridorY), rightPoints=routePoints(starts.right,rightDoor,corridorY);
+    if(building===2&&floor===5){
+      const hall=(d.subject==='Актовый зал'||d.label==='Актовый зал'||name==='Актовый зал');
+      const roomLabel=d.label||name;
+      if(hall){
+        leftPoints=[[22,82],[22,60],[35,60]].map(p=>p.join(',')).join(' ');
+        rightPoints=[[78,82],[78,60],[65,60]].map(p=>p.join(',')).join(' ');
+      }else if(roomLabel==='22'){
+        leftPoints=[[22,82],[17,82],[17,75]].map(p=>p.join(',')).join(' ');
+        rightPoints=[[78,82],[78,43],[17,43],[17,75]].map(p=>p.join(',')).join(' ');
+      }else if(roomLabel==='27'){
+        leftPoints=[[22,82],[22,43],[83,43],[83,75]].map(p=>p.join(',')).join(' ');
+        rightPoints=[[78,82],[83,82],[83,75]].map(p=>p.join(',')).join(' ');
+      }else{
+        const y=44;
+        leftPoints=[[22,82],[22,y],[leftDoor.x,y],[leftDoor.x,leftDoor.y]].map(p=>p.join(',')).join(' ');
+        rightPoints=[[78,82],[78,y],[rightDoor.x,y],[rightDoor.x,rightDoor.y]].map(p=>p.join(',')).join(' ');
+      }
+    }
+    line.setAttribute('points',leftPoints);
+    alt.setAttribute('points',rightPoints);
     svg.querySelectorAll('.plan-route-marker').forEach(n=>n.remove());
     const ns='http://www.w3.org/2000/svg';
-    [stair,{x:door.x,y:door.y}].forEach((p,i)=>{
-      const c=document.createElementNS(ns,'circle');
-      c.setAttribute('class','plan-route-marker');
-      c.setAttribute('cx',p.x);c.setAttribute('cy',p.y);c.setAttribute('r',i===0?'2.1':'1.6');
-      c.setAttribute('fill',i===0?'#e53935':'#ff8a35');c.setAttribute('stroke','#fff');c.setAttribute('stroke-width','.7');
-      svg.append(c);
+    [starts.left,starts.right,leftDoor,rightDoor].forEach((p,i)=>{
+      const c=document.createElementNS(ns,'circle');c.setAttribute('class','plan-route-marker');
+      c.setAttribute('cx',p.x);c.setAttribute('cy',p.y);c.setAttribute('r',i<2?'2.1':'1.5');
+      c.setAttribute('fill',i===0?'#e53935':i===1?'#008f7d':'#ff8a35');
+      c.setAttribute('stroke','#fff');c.setAttribute('stroke-width','.7');svg.append(c);
     });
   }
 
   function selectRoom(name){
     const d=roomData[name];
     if(!d){showToast('Кабинет не найден на схеме');return}
-    selectedRoom=name;building=d.building;floor=d.floor;renderMap();setProgress(20);
+    selectedRoom=name;building=d.building;floor=d.floor;renderMap();
     $('#roomInfo').scrollIntoView({behavior:'smooth',block:'nearest'});
   }
   $$('#buildingTabs button').forEach(b=>b.addEventListener('click',()=>{
-    building=Number(b.dataset.building);floor=2;selectedRoom=null;renderMap();
+    building=Number(b.dataset.building);floor=2;selectedRoom=null;markProgress('building_switch');renderMap();
   }));
   function searchRoom(){
     const q=$('#roomSearch').value.trim().toLocaleLowerCase('ru').replace(/\s+/g,' ');
     const matches=Object.keys(roomData).filter(k=>(roomData[k].label||k).toLocaleLowerCase('ru').replace(/\s+/g,' ')===q);
     const name=matches.find(k=>roomData[k].building===building)||matches[0];
-    if(name)selectRoom(name);else showToast('Пока не знаем такое помещение. Проверь номер.');
+    if(name){markProgress('first_room_search');selectRoom(name)}else showToast('Пока не знаем такое помещение. Проверь номер.');
   }
   $('#searchRoom').addEventListener('click',searchRoom);
   $('#roomSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchRoom()});
@@ -631,6 +724,12 @@ p{margin:0 0 10px;color:#dedede}
     $('#scheduleSetup').style.display=populated?'none':'block';
     $('#scheduleContent').style.display=populated?'block':'none';
     $('#scheduleTopActions').style.display=populated?'flex':'none';
+    $('#homeScheduleHintText').textContent=populated?'Расписание поменялось? Не беда! Обнови его здесь, чтобы всегда знать, куда идти дальше.':'Чтобы не запутаться в уроках и кабинетах, составь расписание заранее вместе с родителями! Загляните в электронный дневник, перенесите предметы и кабинеты сюда — и будешь готов к учебной неделе.';
+    $('#scheduleClassPill').textContent=isViewingShared?(sharedScheduleClass||'По ссылке'):displayClass();
+    $('#sharedScheduleNotice').style.display=isViewingShared?'block':'none';
+    $('#editSchedule').style.display=isViewingShared?'none':'inline-flex';
+    $('#addLessonFromDay').style.display=isViewingShared?'none':'flex';
+    $('#shareSchedule').style.display=isViewingShared?'none':'flex';
     if(!populated)return;
     $$('#dayTabs button').forEach(b=>b.classList.toggle('selected',Number(b.dataset.day)===selectedDay));
     $('#scheduleDayTitle').textContent=days[selectedDay];
@@ -645,8 +744,10 @@ p{margin:0 0 10px;color:#dedede}
       list.appendChild(row);
     });
   }
-  $$('#dayTabs button').forEach(b=>b.addEventListener('click',()=>{selectedDay=Number(b.dataset.day);renderSchedule()}));
+  $$('#dayTabs button').forEach(b=>b.addEventListener('click',()=>{selectedDay=Number(b.dataset.day);markProgress('day_explored');renderSchedule()}));
   function openEditor(day=selectedDay,lessonIndex=0){
+    if(isViewingShared){showToast('Сначала сохрани расписание, чтобы редактировать его');return}
+    markProgress('editor_opened');
     const roomSelect=$('#editRoom');
     roomSelect.innerHTML=scheduleRoomOptions.map(room=>`<option value="${escapeHtml(room)}">${escapeHtml(room)}</option>`).join('');
     $('#editDay').value=day;$('#editLesson').value=lessonIndex;
@@ -667,15 +768,105 @@ p{margin:0 0 10px;color:#dedede}
   });
 
   function openLinkModal(){$('#teacherLink').value='';$('#linkModal').classList.add('show')}
-  $('#startQr').addEventListener('keydown',()=>{});
   $('#scheduleQr').addEventListener('click',openLinkModal);
   $('#changeScheduleQr').addEventListener('click',openLinkModal);
+
+  function encodeSchedulePayload(data){
+    const json=JSON.stringify(data);
+    return btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function decodeSchedulePayload(encoded){
+    if(typeof encoded!=='string'||!encoded||encoded.length>6000)throw new Error('bad-length');
+    const base=encoded.replace(/-/g,'+').replace(/_/g,'/');
+    const padded=base+'='.repeat((4-base.length%4)%4);
+    return JSON.parse(decodeURIComponent(escape(atob(padded))));
+  }
+  function validateSchedulePayload(data){
+    if(!data||typeof data!=='object'||data.v!==1||!Array.isArray(data.days)||data.days.length!==5)return false;
+    let count=0;
+    for(const day of data.days){
+      if(!Array.isArray(day)||day.length>6)return false;
+      for(const lesson of day){
+        if(!Array.isArray(lesson)||lesson.length!==3)return false;
+        const [subject,room,teacher]=lesson;
+        if(typeof subject!=='string'||!subject.trim()||subject.length>80)return false;
+        if(typeof room!=='string'||!scheduleRoomOptions.includes(room))return false;
+        if(typeof teacher!=='string'||teacher.length>100)return false;
+        count++;
+      }
+    }
+    return count>0 && (!data.className || (typeof data.className==='string' && data.className.length<=4));
+  }
+  function openImportedSchedule(data){
+    if(!validateSchedulePayload(data)){showToast('Не удалось прочитать расписание: ссылка повреждена или данные неверные');return}
+    importedSchedule=data.days.map(day=>day.map(item=>item.slice()));
+    sharedScheduleClass=data.className||'Класс не указан';
+    const lessonCount=importedSchedule.reduce((n,day)=>n+day.length,0);
+    $('#importClassLabel').textContent='Класс: '+sharedScheduleClass;
+    $('#importSummary').textContent=`В расписании ${lessonCount} ${lessonCount===1?'урок':lessonCount<5?'урока':'уроков'} на неделю. Личное расписание останется без изменений, пока ты сам не выберешь сохранение.`;
+    $('#importModal').classList.add('show');
+  }
+  function readScheduleLink(value){
+    const raw=String(value||'').trim();
+    if(!raw)throw new Error('empty-link');
+    let encoded=null;
+    // A compact payload may be pasted directly, or as scheduleData=... .
+    const direct=raw.match(/^(?:scheduleData=)?([A-Za-z0-9_-]{20,6000})$/);
+    if(direct)encoded=direct[1];
+    if(!encoded){
+      let url;
+      try{url=new URL(raw,window.location.href)}catch(e){throw new Error('invalid-url')}
+      encoded=url.searchParams.get('scheduleData')||url.searchParams.get('s');
+      if(!encoded&&url.hash){
+        const hash=url.hash.replace(/^#/,'');
+        const hp=new URLSearchParams(hash);
+        encoded=hp.get('scheduleData')||hp.get('s');
+        if(!encoded&&/^[A-Za-z0-9_-]{20,6000}$/.test(hash))encoded=hash;
+      }
+    }
+    if(!encoded)throw new Error('no-data');
+    const data=decodeSchedulePayload(encoded);
+    if(!validateSchedulePayload(data))throw new Error('invalid-data');
+    return data;
+  }
   $('#applyTeacherLink').addEventListener('click',()=>{
     const link=$('#teacherLink').value.trim();
-    if(link&&!/^https?:\/\//i.test(link)){showToast('Проверь ссылку: она должна начинаться с http:// или https://');return}
-    closeModal('linkModal');
-    showToast('Ссылка пока не активна. Функция заработает после публикации сайта в интернете. Пока вы можете настроить расписание вручную');
-    setTimeout(()=>{if(!hasLessons()&&userClass){navigate('schedule');openEditor(selectedDay,0)}},900);
+    if(!link){showToast('Сначала вставь ссылку');return}
+    try{const data=readScheduleLink(link);closeModal('linkModal');openImportedSchedule(data)}
+    catch(e){
+      const msg=e.message==='no-data'?'В ссылке нет данных расписания. Попроси отправителя создать новую ссылку на опубликованном сайте.':
+        e.message==='invalid-protocol'?'Открой ссылку с опубликованного сайта.':
+        'Ссылка повреждена или расписание имеет неверный формат. Попроси отправителя создать ссылку заново.';
+      showToast(msg);
+    }
+  });
+  $('#shareSchedule').addEventListener('click',()=>{
+    if(!hasLessons()){showToast('Сначала заполни расписание');return}
+    const payload={v:1,className:userClass||'Класс не указан',days:schedule};
+    let encoded;
+    try{encoded=encodeSchedulePayload(payload)}catch(e){showToast('Не удалось подготовить расписание');return}
+    if(!/^https?:$/.test(window.location.protocol) || !window.location.host){
+      showToast('Чтобы создать ссылку для других, сначала открой опубликованный сайт через GitHub Pages. Сейчас страница открыта как локальный файл или вложение.');
+      return;
+    }
+    const url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('scheduleData',encoded);
+    if(url.href.length>6000){showToast('Расписание слишком большое для ссылки. Уменьши число уроков или длину названий.');return}
+    $('#shareUrl').value=url.href;$('#shareModal').classList.add('show');
+  });
+  $('#copyScheduleLink').addEventListener('click',async()=>{
+    const value=$('#shareUrl').value;
+    try{await navigator.clipboard.writeText(value);showToast('Ссылка скопирована')}
+    catch(e){const temp=document.createElement('textarea');temp.value=value;document.body.appendChild(temp);temp.select();try{document.execCommand('copy');showToast('Ссылка скопирована')}catch(err){showToast('Не удалось скопировать. Выдели ссылку и скопируй вручную')}temp.remove()}
+  });
+  $('#saveImportedSchedule').addEventListener('click',()=>{
+    if(!importedSchedule)return;
+    schedule=importedSchedule.map(day=>day.map(item=>item.slice()));isViewingShared=false;saveSchedule();
+    importedSchedule=null;closeModal('importModal');selectedDay=0;renderSchedule();navigate('schedule');showToast('Расписание сохранено на этом устройстве');
+  });
+  $('#viewImportedSchedule').addEventListener('click',()=>{
+    if(!importedSchedule)return;
+    schedule=importedSchedule.map(day=>day.map(item=>item.slice()));isViewingShared=true;
+    importedSchedule=null;closeModal('importModal');selectedDay=0;navigate('schedule');
   });
 
   $('#editClassBtn').addEventListener('click',()=>{const m=userClass.match(/^(\d)\s*([А-ЯЁ])$/i);$('#changeClassGrade').value=m?m[1]:'5';$('#changeClassInput').value=m?m[2].toLocaleUpperCase('ru'):'А';$('#classModal').classList.add('show')});
@@ -687,24 +878,20 @@ p{margin:0 0 10px;color:#dedede}
     userClass=grade+letter;localStorage.setItem('userClass',userClass);updateClassUI();closeModal('classModal');showToast('Класс обновлён');
   });
 
+  $('#developerContactBtn').addEventListener('click',()=>{$('#developerName').value='';$('#developerMessage').value='';$('#developerModal').classList.add('show')});
+  $('#sendDeveloperMessage').addEventListener('click',()=>{
+    const name=$('#developerName').value.trim(),message=$('#developerMessage').value.trim();
+    if(!message){showToast('Напиши сообщение перед отправкой');$('#developerMessage').focus();return}
+    const body=(name?'Имя: '+name+'\\n\\n':'')+message;
+    const mailto='mailto:linaliiiiiA0501@gmail.com?subject='+encodeURIComponent('Вопрос по Школьному компасу')+'&body='+encodeURIComponent(body);
+    window.location.href=mailto;closeModal('developerModal');
+  });
   function closeModal(id){$('#'+id).classList.remove('show')}
   $$('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
   $$('.modal-backdrop').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));
   document.addEventListener('keydown',e=>{if(e.key==='Escape') $$('.modal-backdrop.show').forEach(m=>closeModal(m.id))});
 
-  // QR-код для публикации собственного расписания. Внешняя ссылка учителя пока не импортируется.
-  $('#shareQr')?.addEventListener('click',()=>{
-    const url=new URL(window.location.href);url.searchParams.set('schedule','5a');
-    $('#qrUrl').textContent=url.href;$('#qrcode').innerHTML='';
-    if(window.QRCode){new QRCode($('#qrcode'),{text:url.href,width:190,height:190,colorDark:'#111111',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M})}
-    else $('#qrcode').innerHTML='<div class="qr-fallback">Не удалось загрузить генератор QR-кода. Скопируй ссылку ниже.</div>';
-    $('#qrModal').classList.add('show');
-  });
-  $('#copyUrl')?.addEventListener('click',async()=>{
-    const value=$('#qrUrl').textContent;
-    try{await navigator.clipboard.writeText(value);showToast('Ссылка скопирована')}
-    catch(e){const temp=document.createElement('textarea');temp.value=value;document.body.appendChild(temp);temp.select();document.execCommand('copy');temp.remove();showToast('Ссылка скопирована')}
-  });
+  // Аккордеон и вкладки помощи остаются доступными без внешних библиотек.
   $$('.faq-q').forEach(b=>b.addEventListener('click',()=>{const item=b.parentElement;item.classList.toggle('open');b.setAttribute('aria-expanded',item.classList.contains('open')?'true':'false')}));
   $$('[data-help-tab]').forEach(tab=>tab.addEventListener('click',()=>{
     const key=tab.dataset.helpTab;
@@ -715,11 +902,21 @@ p{margin:0 0 10px;color:#dedede}
 
   // Первичный запуск определяется по двум ключам профиля. Никакое демо-расписание не подставляется.
   renderProgress();renderMap();updateClassUI();renderSchedule();
+  let incomingSchedule=new URLSearchParams(location.search).get('scheduleData')||new URLSearchParams(location.search).get('s');
+  if(!incomingSchedule&&location.hash){
+    const incomingHash=new URLSearchParams(location.hash.slice(1));
+    incomingSchedule=incomingHash.get('scheduleData')||incomingHash.get('s');
+    if(!incomingSchedule&&/^[A-Za-z0-9_-]{20,6000}$/.test(location.hash.slice(1)))incomingSchedule=location.hash.slice(1);
+  }
+  if(incomingSchedule){
+    try{const incoming=decodeSchedulePayload(incomingSchedule);if(validateSchedulePayload(incoming))setTimeout(()=>openImportedSchedule(incoming),250);else showToast('Ссылка содержит некорректное расписание')}
+    catch(e){showToast('Не удалось прочитать расписание из ссылки')}
+  }
   const hasProfile=!!localStorage.getItem('userClass');
   const hasStoredSchedule=localStorage.getItem('userSchedule')!==null;
   if(!hasProfile&&!hasStoredSchedule){showScreen('onboardingScreen')}
   else{showScreen('homeScreen')}
-  if(new URLSearchParams(location.search).get('schedule')==='5a' && hasProfile)navigate('schedule');
+
 })();
 </script>
 </body>
